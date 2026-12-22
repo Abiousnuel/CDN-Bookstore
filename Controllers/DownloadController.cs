@@ -1,10 +1,13 @@
 
+using Amazon.S3;
 using BookHaven.Data;
 using BookHaven.Models;
+using BookHaven.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
+using System.Net;
 
 namespace BookHaven.Controllers
 {
@@ -13,20 +16,29 @@ namespace BookHaven.Controllers
     {
         private readonly ApplicationDbContext _context;
         private readonly IWebHostEnvironment _environment;
+        private readonly StorageService _storage;
+        private readonly ILogger<DownloadsController> _logger;
 
         public DownloadsController(
             ApplicationDbContext context,
-            IWebHostEnvironment environment)
+            IWebHostEnvironment environment,
+            StorageService storage,
+            ILogger<DownloadsController> logger)
         {
             _context = context;
             _environment = environment;
+            _storage = storage;
+            _logger = logger;
         }
 
-        // Display books purchased by the logged-in customer
+        // DISPLAY PURCHASED BOOKS
         [HttpGet]
-        public async Task<IActionResult> Index(bool paymentSuccess = false)
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        public async Task<IActionResult> Index(
+            bool paymentSuccess = false)
         {
-            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var userId = User.FindFirstValue(
+                ClaimTypes.NameIdentifier);
 
             if (string.IsNullOrEmpty(userId))
             {
@@ -34,35 +46,48 @@ namespace BookHaven.Controllers
             }
 
             var orders = await _context.Orders
-                .Where(o => o.UserId == userId &&
-                            o.Status == OrderStatus.Paid)
+                .Where(o =>
+                    o.UserId == userId &&
+                    o.Status == OrderStatus.Paid)
                 .Include(o => o.Items)
                     .ThenInclude(i => i.Book)
                 .ToListAsync();
 
             var books = orders
                 .SelectMany(o => o.Items)
-                .Where(i => i.Book != null &&
-                            !string.IsNullOrWhiteSpace(i.Book.FilePath))
+                .Where(i =>
+                    i.Book != null &&
+                    !string.IsNullOrWhiteSpace(i.Book.FilePath))
                 .Select(i => i.Book!)
                 .GroupBy(b => b.Id)
                 .Select(g => g.First())
                 .ToList();
+
             ViewBag.PaymentSuccess = paymentSuccess;
+
+            ViewBag.NeedsEmailVerification =
+                await _context.Users.AnyAsync(u =>
+                    u.Id == userId &&
+                    !u.EmailConfirmed &&
+                    !u.RequiresEmailVerification);
+
             return View(books);
         }
 
-        // Download a book only if the customer has paid for it
+        // SECURE BOOK DOWNLOAD
         [HttpGet]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         public async Task<IActionResult> Download(int bookId)
         {
-            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var userId = User.FindFirstValue(
+                ClaimTypes.NameIdentifier);
 
             if (string.IsNullOrEmpty(userId))
             {
                 return Challenge();
             }
 
+            // Confirm that the customer purchased the book
             var hasPurchased = await _context.Orders
                 .AnyAsync(o =>
                     o.UserId == userId &&
@@ -80,39 +105,83 @@ namespace BookHaven.Controllers
             if (book == null ||
                 string.IsNullOrWhiteSpace(book.FilePath))
             {
-                return NotFound("The book PDF is not available.");
+                return NotFound(
+                    "The book PDF is not available.");
             }
 
+            // Validate the stored PDF filename
             var fileName = Path.GetFileName(book.FilePath);
 
             if (string.IsNullOrWhiteSpace(fileName) ||
-                fileName != book.FilePath)
+                fileName != book.FilePath ||
+                fileName.Contains('/') ||
+                fileName.Contains('\\') ||
+                !fileName.EndsWith(
+                    ".pdf", StringComparison.OrdinalIgnoreCase))
             {
                 return NotFound();
             }
 
-            var filePath = Path.Combine(
+            var safeTitle = string.Join(
+                "_",
+                book.Title.Split(
+                    Path.GetInvalidFileNameChars()
+                    .Concat(new[] { '/', '\\' })
+                    .ToArray()));
+
+            var downloadName = $"{safeTitle}.pdf";
+
+            // SUPPORT EXISTING LOCAL PDF FILES
+            var localFilePath = Path.Combine(
                 _environment.ContentRootPath,
                 "App_Data",
                 "BookFiles",
-                fileName
-            );
+                fileName);
 
-            if (!System.IO.File.Exists(filePath))
+            if (System.IO.File.Exists(localFilePath))
             {
-                return NotFound("The book file could not be found.");
+                return PhysicalFile(
+                    localFilePath,
+                    "application/pdf",
+                    downloadName);
             }
 
-            var safeTitle = string.Join(
-                "_",
-                book.Title.Split(Path.GetInvalidFileNameChars())
-            );
+            // DOWNLOAD FROM PRIVATE SUPABASE STORAGE
+            try
+            {
+                var response = await _storage.GetPdfAsync(
+                    fileName,
+                    HttpContext.RequestAborted);
 
-            return PhysicalFile(
-                filePath,
-                "application/pdf",
-                $"{safeTitle}.pdf"
-            );
+                Response.RegisterForDispose(response);
+
+                return File(
+                    response.ResponseStream,
+                    "application/pdf",
+                    downloadName);
+            }
+            catch (AmazonS3Exception ex)
+                when (ex.StatusCode == HttpStatusCode.NotFound ||
+                      ex.ErrorCode == "NoSuchKey")
+            {
+                _logger.LogWarning(
+                    "PDF not found for book {BookId}",
+                    bookId);
+
+                return NotFound(
+                    "The book file could not be found. Please contact support.");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    "Download failed for book {BookId}: {ErrorType}",
+                    bookId,
+                    ex.GetType().Name);
+
+                return StatusCode(
+                    503,
+                    "Your download is temporarily unavailable. Please try again.");
+            }
         }
     }
 }

@@ -1,12 +1,13 @@
-
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using BookHaven.Models;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace BookHaven.Data
 {
-    public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
-    {
+public class ApplicationDbContext
+    : IdentityDbContext<ApplicationUser>,
+      IDataProtectionKeyContext    {
         public ApplicationDbContext(
             DbContextOptions<ApplicationDbContext> options)
             : base(options)
@@ -20,6 +21,8 @@ namespace BookHaven.Data
         public DbSet<OrderItem> OrderItems => Set<OrderItem>();
         public DbSet<PaymentTransaction> PaymentTransactions
             => Set<PaymentTransaction>();
+            public DbSet<DataProtectionKey> DataProtectionKeys
+    => Set<DataProtectionKey>();
 
         protected override void OnModelCreating(ModelBuilder builder)
         {

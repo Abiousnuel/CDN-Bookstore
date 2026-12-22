@@ -44,6 +44,25 @@ namespace BookHaven.Migrations
                     b.Property<bool>("EmailConfirmed")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTime?>("EmailOtpExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("EmailOtpFailedAttempts")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("EmailOtpHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("EmailOtpLastSentAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("EmailOtpSendCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("EmailOtpSendWindowStartedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("FullName")
                         .IsRequired()
                         .HasColumnType("text");
@@ -65,10 +84,22 @@ namespace BookHaven.Migrations
                     b.Property<string>("PasswordHash")
                         .HasColumnType("text");
 
+                    b.Property<DateTime?>("PasswordResetLastRequestedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("PasswordResetRequestCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("PasswordResetWindowStartedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("PhoneNumber")
                         .HasColumnType("text");
 
                     b.Property<bool>("PhoneNumberConfirmed")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("RequiresEmailVerification")
                         .HasColumnType("boolean");
 
                     b.Property<string>("SecurityStamp")
@@ -372,6 +403,25 @@ namespace BookHaven.Migrations
                         .IsUnique();
 
                     b.ToTable("PaymentTransactions");
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("FriendlyName")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Xml")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DataProtectionKeys");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>

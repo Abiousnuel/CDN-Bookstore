@@ -3,25 +3,54 @@ using BookHaven.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using BookHaven.Services;
-
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.DataProtection;
+using System.Security.Cryptography.X509Certificates;
 var builder = WebApplication.CreateBuilder(args);
 
 // Database connection
 // Database connection
 // Database connection
-var connectionString =
-    Environment.GetEnvironmentVariable("DATABASE_CONNECTION");
+string? connectionString;
 
-if (string.IsNullOrWhiteSpace(connectionString))
-{
-    connectionString =
-        Environment.GetEnvironmentVariable("DATABASE_PUBLIC_URL");
-}
-
-if (string.IsNullOrWhiteSpace(connectionString))
+if (builder.Environment.IsDevelopment())
 {
     connectionString =
         builder.Configuration.GetConnectionString("DefaultConnection");
+
+    if (string.IsNullOrWhiteSpace(connectionString))
+    {
+        throw new InvalidOperationException(
+            "Development database connection is missing.");
+    }
+
+    var databaseSettings =
+        new Npgsql.NpgsqlConnectionStringBuilder(connectionString);
+
+    if (databaseSettings.Host != "127.0.0.1" ||
+        databaseSettings.Port != 5434 ||
+        databaseSettings.Database != "cdn_development")
+    {
+        throw new InvalidOperationException(
+            "Development must use the local CDN database.");
+    }
+}
+else
+{
+    connectionString =
+        Environment.GetEnvironmentVariable("DATABASE_CONNECTION");
+
+    if (string.IsNullOrWhiteSpace(connectionString))
+    {
+        connectionString =
+            Environment.GetEnvironmentVariable("DATABASE_PUBLIC_URL");
+    }
+
+    if (string.IsNullOrWhiteSpace(connectionString))
+    {
+        connectionString =
+            builder.Configuration.GetConnectionString("DefaultConnection");
+    }
 }
 
 if (string.IsNullOrWhiteSpace(connectionString))
@@ -34,7 +63,29 @@ Console.WriteLine("Database connection configured: True");
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(connectionString));
+ // Persistent and encrypted authentication keys
+var certificateBase64 =
+    builder.Configuration["DataProtection:CertificateBase64"];
 
+var certificatePassword =
+    builder.Configuration["DataProtection:CertificatePassword"];
+
+if (string.IsNullOrWhiteSpace(certificateBase64) ||
+    string.IsNullOrWhiteSpace(certificatePassword))
+{
+    throw new InvalidOperationException(
+        "Data Protection certificate configuration is missing.");
+}
+
+var certificate = X509CertificateLoader.LoadPkcs12(
+    Convert.FromBase64String(certificateBase64),
+    certificatePassword,
+    X509KeyStorageFlags.EphemeralKeySet);
+
+builder.Services.AddDataProtection()
+    .SetApplicationName("CDN-Bookstore")
+    .PersistKeysToDbContext<ApplicationDbContext>()
+    .ProtectKeysWithCertificate(certificate);
 // Identity and user accounts
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
 {
@@ -48,6 +99,11 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
 })
 .AddEntityFrameworkStores<ApplicationDbContext>()
 .AddDefaultTokenProviders();
+builder.Services.Configure<DataProtectionTokenProviderOptions>(
+    options =>
+    {
+        options.TokenLifespan = TimeSpan.FromHours(1);
+    });
 
 // Authentication pages (we will build these later)
 builder.Services.ConfigureApplicationCookie(options =>
@@ -56,7 +112,32 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.AccessDeniedPath = "/Account/AccessDenied";
 });
 builder.Services.AddHttpClient<PaystackService>();
+builder.Services.AddHttpClient<EmailService>();
+builder.Services.AddScoped<OtpService>();
+builder.Services.AddSingleton<PasswordResetEmailService>();
+builder.Services.AddSingleton<StorageService>();
+
+builder.Services.AddHostedService<PasswordResetEmailService>(
+    services => services.GetRequiredService<PasswordResetEmailService>());
+
 builder.Services.AddControllersWithViews();
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = 429;
+
+    options.AddPolicy("AccountActions", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString()
+                ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 20,
+                Window = TimeSpan.FromMinutes(5),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+});
 
 var app = builder.Build();
 using (var scope = app.Services.CreateScope())
@@ -128,6 +209,8 @@ if (!app.Environment.IsDevelopment())
 app.UseStaticFiles();
 
 app.UseRouting();
+
+app.UseRateLimiter();
 
 app.UseAuthentication();
 

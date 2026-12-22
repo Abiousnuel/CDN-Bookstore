@@ -1,0 +1,132 @@
+
+@{
+    ViewData["Title"] = "Verify Email";
+    Layout = "_Layout";
+}
+
+<section class="auth-section">
+
+    <div class="container">
+
+        <div class="auth-card">
+
+            <div class="auth-header text-center">
+
+                <div class="auth-logo">CDN</div>
+
+                <div class="otp-mail-icon">✉</div>
+
+                <h1>Verify Your Email</h1>
+
+                <p>
+                    Enter the six-digit verification code
+                    sent to your email address.
+                </p>
+
+                <div class="otp-email-address">
+
+                    @ViewBag.Email
+
+                </div>
+
+            </div>
+
+            @if (TempData["OtpMessage"] != null)
+            {
+                <div class="alert alert-info small"
+                     role="status">
+
+                    @TempData["OtpMessage"]
+
+                </div>
+            }
+
+            <form asp-controller="Account"
+                  asp-action="VerifyOtp"
+                  method="post">
+
+                @Html.AntiForgeryToken()
+
+                <div asp-validation-summary="All"
+                     class="text-danger mb-3"></div>
+
+                <div class="mb-3">
+
+                    <label for="code"
+                           class="form-label text-center">
+
+                        Verification Code
+
+                    </label>
+
+                    <input type="text"
+                           id="code"
+                           name="code"
+                           class="form-control otp-input"
+                           placeholder="000000"
+                           maxlength="6"
+                           minlength="6"
+                           inputmode="numeric"
+                           pattern="[0-9]{6}"
+                           autocomplete="one-time-code"
+                           required />
+
+                </div>
+
+                <p class="otp-expiry-note">
+
+                    Your verification code expires in 5 minutes.
+
+                </p>
+
+                <button type="submit"
+                        class="btn primary-btn w-100">
+
+                    Verify Email
+
+                </button>
+
+            </form>
+
+            <!-- RESEND VERIFICATION CODE -->
+            <div class="otp-resend-section">
+
+                <p>Didn't receive the code?</p>
+
+                <form asp-controller="Account"
+                      asp-action="ResendOtp"
+                      method="post">
+
+                    @Html.AntiForgeryToken()
+
+                    <button type="submit"
+                            class="otp-resend-btn">
+
+                        Resend Code
+
+                    </button>
+
+                </form>
+
+                <small class="text-muted">
+                    Wait at least 60 seconds between requests.
+                </small>
+
+            </div>
+
+            <div class="auth-bottom">
+
+                <a asp-controller="Account"
+                   asp-action="Login">
+
+                    &larr; Back to Login
+
+                </a>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</section>

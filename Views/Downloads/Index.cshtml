@@ -4,77 +4,177 @@
 @{
     ViewData["Title"] = "My Downloads";
     Layout = "_Layout";
+
+    var bookCount = Model?.Count() ?? 0;
 }
 
-<div class="container mt-5 mb-5">
-    <h2 class="mb-2">My Downloads</h2>
-    @if (ViewBag.PaymentSuccess == true)
-{
-    <div class="alert alert-success alert-dismissible fade show"
-         role="alert">
-        <strong>Payment Successful!</strong>
-        Your purchase is complete. You can now download your books.
+<section class="downloads-section section-padding">
 
-        <button type="button"
-                class="btn-close"
-                data-bs-dismiss="alert"
-                aria-label="Close"></button>
+    <div class="container">
+
+        <!-- LIBRARY HEADING -->
+        <div class="library-header">
+
+            <div class="section-heading mb-0">
+
+                <h1>My Digital Library</h1>
+
+                <p>
+                    Access and download your purchased e-books.
+                </p>
+
+            </div>
+
+            <div class="library-count">
+
+                <strong>@bookCount</strong>
+
+                <span>Purchased @(bookCount == 1 ? "Book" : "Books")</span>
+
+            </div>
+
+        </div>
+
+        <!-- CHECKOUT NOTIFICATION -->
+        @if (ViewBag.NeedsEmailVerification == true)
+{
+    <div class="email-verification-banner">
+
+        <div>
+            <strong>Protect your account</strong>
+
+            <p>
+                Verify your email address to enable
+                password recovery.
+            </p>
+        </div>
+
+        <a asp-controller="Account"
+           asp-action="VerifyExistingEmail"
+           class="btn primary-btn">
+
+            Verify Email
+
+        </a>
+
     </div>
 }
-    <p class="text-muted mb-4">
-        Access the PDF books you have successfully purchased.
-    </p>
+        @if (ViewBag.PaymentSuccess == true)
+        {
+            <div class="alert alert-success alert-dismissible fade show library-alert"
+                 role="alert">
 
-    @if (Model == null || !Model.Any())
-    {
-        <div class="card shadow-sm p-4 text-center">
-            <h5>No purchased books available yet.</h5>
-            <p class="text-muted">
-                Your books will appear here after successful payment.
-            </p>
+                <strong>Thank you for choosing CDN!</strong>
 
-            <a asp-controller="Books"
-               asp-action="Index"
-               class="btn btn-primary mt-2">
-                Browse Books
-            </a>
-        </div>
-    }
-    else
-    {
-        <div class="row">
-            @foreach (var book in Model)
-            {
-                <div class="col-md-4 mb-4">
-                    <div class="card h-100 shadow-sm">
+                Your confirmed purchases are available below.
 
-                        <img src="@book.CoverImage"
-                             class="card-img-top"
-                             alt="@book.Title"
-                             style="height:250px; object-fit:contain;" />
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="alert"
+                        aria-label="Close">
+                </button>
 
-                        <div class="card-body d-flex flex-column">
-                            <h5 class="card-title">@book.Title</h5>
+            </div>
+        }
+        
 
-                            <p class="text-muted">
-                                By @book.Author
-                            </p>
+        @if (Model == null || !Model.Any())
+        {
+            <!-- EMPTY LIBRARY -->
+            <div class="empty-library">
 
-                            <span class="badge bg-success mb-3">
-                                Purchased
-                            </span>
+                <div class="library-empty-icon">📚</div>
 
-                            <a asp-controller="Downloads"
-                               asp-action="Download"
-                               asp-route-bookId="@book.Id"
-                               class="btn btn-primary mt-auto">
-                                Download PDF
-                            </a>
-                        </div>
+                <h2>Your library is empty</h2>
+
+                <p>
+                    Your purchased books will appear here
+                    after successful payment.
+                </p>
+
+                <a asp-controller="Books"
+                   asp-action="Index"
+                   class="btn primary-btn">
+
+                    Explore Our Books &rarr;
+
+                </a>
+
+            </div>
+        }
+        else
+        {
+            <!-- PURCHASED BOOKS -->
+            <div class="row g-4">
+
+                @foreach (var book in Model)
+                {
+                    var coverImage = string.IsNullOrWhiteSpace(book.CoverImage)
+                        ? "/images/books/default-cover.png"
+                        : book.CoverImage;
+
+                    <div class="col-6 col-md-4 col-xl-3">
+
+                        <article class="book-card library-book">
+
+                            <div class="book-cover">
+
+                                <img src="@coverImage"
+                                     alt="@book.Title"
+                                     loading="lazy"
+                                     onerror="this.onerror=null;this.src='/images/books/default-cover.png';" />
+
+                            </div>
+
+                            <div class="book-info">
+
+                                <h5>@book.Title</h5>
+
+                                <p>By @book.Author</p>
+
+                                <div class="library-book-status">
+
+                                    <span class="purchased-label">
+                                        ✓ Purchased
+                                    </span>
+
+                                    <span class="pdf-label">
+                                        PDF
+                                    </span>
+
+                                </div>
+
+                                <a asp-controller="Downloads"
+                                   asp-action="Download"
+                                   asp-route-bookId="@book.Id"
+                                   class="btn primary-btn download-btn w-100 mt-auto">
+
+                                    ↓ Download PDF
+
+                                </a>
+
+                            </div>
+
+                        </article>
 
                     </div>
-                </div>
-            }
-        </div>
-    }
-</div>
+                }
+
+            </div>
+
+            <div class="text-center mt-5">
+
+                <a asp-controller="Books"
+                   asp-action="Index"
+                   class="btn outline-btn">
+
+                    Browse More Books
+
+                </a>
+
+            </div>
+        }
+
+    </div>
+
+</section>

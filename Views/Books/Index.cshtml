@@ -6,71 +6,129 @@
 }
 
 <section class="catalogue-section section-padding">
+
     <div class="container">
 
+        <!-- PAGE HEADING -->
         <div class="section-heading text-center">
-            <span>CHRIST DOMINION NETWORK</span>
+
             <h1>Explore Our E-books</h1>
-            <p>Find the perfect book to inspire, educate and entertain you.</p>
+
+            <p>
+                Discover inspiring books that strengthen your faith,
+                enrich your knowledge and encourage personal growth.
+            </p>
+
         </div>
 
+        <!-- SEARCH BAR -->
         <div class="search-container">
-            <input type="text" id="bookSearch"
-                   placeholder="Search by book title, author or category...">
+
+            <label for="bookSearch" class="visually-hidden">
+                Search books
+            </label>
+
+            <input type="search"
+                   id="bookSearch"
+                   placeholder="Search by title, author or category..."
+                   autocomplete="off" />
+
         </div>
 
+        <!-- BOOK COLLECTION -->
         <div class="row g-4" id="bookList">
 
             @foreach (var book in Model)
             {
-                <div class="col-6 col-md-4 col-lg-3 book-item"
+                var coverImage = string.IsNullOrWhiteSpace(book.CoverImage)
+                    ? "/images/books/default-cover.png"
+                    : book.CoverImage;
+
+                <div class="col-6 col-md-4 col-xl-3 book-item"
                      data-search="@($"{book.Title} {book.Author} {book.Category?.Name}")">
 
-                    <div class="book-card">
+                    <article class="book-card">
 
-                        <a asp-action="Details" asp-route-id="@book.Id">
-                            <img src="@(string.IsNullOrWhiteSpace(book.CoverImage)
-                                ? "/images/books/default-cover.png"
-                                : book.CoverImage)"
+                        <!-- BOOK COVER -->
+                        <a asp-controller="Books"
+                           asp-action="Details"
+                           asp-route-id="@book.Id"
+                           class="book-cover">
+
+                            <img src="@coverImage"
                                  alt="@book.Title"
-                                 onerror="this.onerror=null;this.src='/images/books/default-cover.png';">
+                                 loading="lazy"
+                                 onerror="this.onerror=null;this.src='/images/books/default-cover.png';" />
+
                         </a>
 
+                        <!-- BOOK INFORMATION -->
                         <div class="book-info">
-                            <span class="book-category">
-                                @book.Category?.Name
-                            </span>
 
-                            <h5>@book.Title</h5>
+                            @if (!string.IsNullOrWhiteSpace(book.Category?.Name))
+                            {
+                                <span class="book-category">
+                                    @book.Category.Name
+                                </span>
+                            }
+
+                            <h5 class="mt-2">@book.Title</h5>
 
                             <p>@book.Author</p>
 
-                            <strong>₦@book.Price.ToString("N0")</strong>
+                            <div class="book-price">
 
-                            <a asp-action="Details"
+                                <strong>
+                                    ₦@book.Price.ToString("N2")
+                                </strong>
+
+                            </div>
+
+                            <!-- VIEW DETAILS -->
+                            <a asp-controller="Books"
+                               asp-action="Details"
                                asp-route-id="@book.Id"
                                class="book-link">
-                                View Details →
+
+                                View Book &rarr;
+
                             </a>
 
-                            <button class="btn add-cart-btn w-100 mt-2"
+                            <!-- ADD TO CART -->
+                            <button type="button"
+                                    class="btn add-cart-btn w-100 mt-2"
                                     data-id="@book.Id"
                                     data-title="@book.Title"
-                                    data-price="@book.Price"
-                                    data-image="@book.CoverImage">
+                                    data-price="@book.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                    data-image="@coverImage">
+
                                 Add to Cart
+
                             </button>
+
                         </div>
 
-                    </div>
+                    </article>
+
                 </div>
             }
 
         </div>
 
-        <p id="noBooks" class="text-center mt-4" hidden>
-            No books found.
-        </p>
+        <!-- NO SEARCH RESULTS -->
+        <div id="noBooks"
+             class="text-center py-5"
+             role="status"
+             hidden>
+
+            <h4>No books found</h4>
+
+            <p class="text-muted">
+                Try searching with another title, author or category.
+            </p>
+
+        </div>
 
     </div>
+
 </section>

@@ -10,37 +10,48 @@ using Microsoft.EntityFrameworkCore;
 namespace BookHaven.Controllers
 {
     [Authorize]
-public class CartController : Controller
+    public class CartController : Controller
     {
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly PaystackService _paystack;
         private readonly ILogger<CartController> _logger;
+        private readonly IConfiguration _configuration;
+        private readonly IWebHostEnvironment _environment;
 
         public CartController(
             ApplicationDbContext context,
             UserManager<ApplicationUser> userManager,
             PaystackService paystack,
-            ILogger<CartController> logger)
+            ILogger<CartController> logger,
+            IConfiguration configuration,
+            IWebHostEnvironment environment)
         {
             _context = context;
             _userManager = userManager;
             _paystack = paystack;
             _logger = logger;
+            _configuration = configuration;
+            _environment = environment;
         }
 
+        // DISPLAY SHOPPING CART
+        [HttpGet]
         public IActionResult Index()
         {
             return View();
         }
 
+        // CHECKOUT
         [HttpPost]
         [Authorize]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Checkout(
             [FromBody] CheckoutRequest request)
         {
-            if (request?.Items == null || request.Items.Count == 0)
+            // Validate shopping cart
+            if (request?.Items == null ||
+                request.Items.Count == 0)
             {
                 return BadRequest(new
                 {
@@ -49,17 +60,23 @@ public class CartController : Controller
             }
 
             if (request.Items.Any(i =>
-                i.BookId <= 0 || i.Quantity < 1 || i.Quantity > 20))
+                i == null ||
+                i.BookId <= 0 ||
+                i.Quantity < 1 ||
+                i.Quantity > 20))
             {
                 return BadRequest(new
                 {
-                    message = "Your cart contains invalid quantities or books."
+                    message =
+                        "Your cart contains invalid quantities or books."
                 });
             }
 
+            // Get the authenticated customer
             var user = await _userManager.GetUserAsync(User);
 
-            if (user == null || string.IsNullOrWhiteSpace(user.Email))
+            if (user == null ||
+                string.IsNullOrWhiteSpace(user.Email))
             {
                 return Unauthorized(new
                 {
@@ -67,6 +84,7 @@ public class CartController : Controller
                 });
             }
 
+            // Combine duplicate books
             var groupedItems = request.Items
                 .GroupBy(i => i.BookId)
                 .Select(g => new CheckoutItem
@@ -84,34 +102,84 @@ public class CartController : Controller
                 });
             }
 
-            var bookIds = groupedItems.Select(i => i.BookId).ToList();
+            // Retrieve active books from the database
+            var bookIds = groupedItems
+                .Select(i => i.BookId)
+                .ToList();
 
             var books = await _context.Books
-                .Where(b => bookIds.Contains(b.Id) && b.IsActive)
+                .Where(b =>
+                    bookIds.Contains(b.Id) &&
+                    b.IsActive)
                 .ToListAsync();
 
             if (books.Count != bookIds.Count)
             {
                 return BadRequest(new
                 {
-                    message = "One or more books are unavailable. Please refresh your cart."
+                    message =
+                        "One or more books are unavailable. Please refresh your cart."
                 });
             }
 
+            // Calculate the total using database prices
             decimal total = 0;
 
             foreach (var item in groupedItems)
             {
-                var book = books.First(b => b.Id == item.BookId);
+                var book = books.First(
+                    b => b.Id == item.BookId);
+
                 total += book.Price * item.Quantity;
             }
 
+            if (total <= 0)
+            {
+                return BadRequest(new
+                {
+                    message = "Invalid order amount."
+                });
+            }
+
+            // CONFIGURE PAYMENT CALLBACK URL
+            var publicBaseUrl =
+                _configuration["App:PublicBaseUrl"];
+
+            if (!Uri.TryCreate(
+                    publicBaseUrl,
+                    UriKind.Absolute,
+                    out var baseUri) ||
+                (baseUri.Scheme != Uri.UriSchemeHttps &&
+                 !(_environment.IsDevelopment() &&
+                   baseUri.Scheme == Uri.UriSchemeHttp)))
+            {
+                _logger.LogError(
+                    "Invalid payment callback base URL configuration.");
+
+                return StatusCode(500, new
+                {
+                    message =
+                        "Checkout is temporarily unavailable."
+                });
+            }
+
+            var redirectUrl = new Uri(
+                baseUri,
+                "/Payment/Confirm"
+            ).AbsoluteUri;
+
+            // Generate unique order and payment references
             var orderNumber =
-                "CDN-" + Guid.NewGuid().ToString("N").ToUpper();
+                "CDN-" + Guid.NewGuid()
+                    .ToString("N")
+                    .ToUpperInvariant();
 
             var paymentReference =
-                "CDNPAY-" + Guid.NewGuid().ToString("N").ToUpper();
+                "CDNPAY-" + Guid.NewGuid()
+                    .ToString("N")
+                    .ToUpperInvariant();
 
+            // Create pending order
             var order = new Order
             {
                 OrderNumber = orderNumber,
@@ -119,9 +187,11 @@ public class CartController : Controller
                 TotalAmount = total,
                 Status = OrderStatus.Pending,
                 DateCreated = DateTime.UtcNow,
+
                 Items = groupedItems.Select(item =>
                 {
-                    var book = books.First(b => b.Id == item.BookId);
+                    var book = books.First(
+                        b => b.Id == item.BookId);
 
                     return new OrderItem
                     {
@@ -134,33 +204,31 @@ public class CartController : Controller
             };
 
             _context.Orders.Add(order);
+
             await _context.SaveChangesAsync();
 
             try
             {
-                var redirectUrl = Url.Action(
-                    "Confirm",
-                    "Payment",
-                    null,
-                    Request.Scheme
-                );
+                _logger.LogInformation(
+                    "Paystack callback URL: {CallbackUrl}",
+                    redirectUrl);
 
-                if (string.IsNullOrWhiteSpace(redirectUrl))
+                // Initialize Paystack transaction
+                var payment =
+                    await _paystack.InitializeTransactionAsync(
+                        total,
+                        user.Email,
+                        paymentReference,
+                        redirectUrl
+                    );
+
+                if (payment.Reference != paymentReference)
                 {
                     throw new InvalidOperationException(
-                        "Could not create the payment return URL.");
+                        "Paystack returned an unexpected payment reference.");
                 }
-                _logger.LogInformation(
-    "Paystack callback URL: {CallbackUrl}",
-    redirectUrl);
 
-                var payment = await _paystack.InitializeTransactionAsync(
-                    total,
-                    user.Email,
-                    paymentReference,
-                    redirectUrl
-                );
-
+                // Save pending payment transaction
                 var transaction = new PaymentTransaction
                 {
                     OrderId = order.Id,
@@ -172,8 +240,10 @@ public class CartController : Controller
                 };
 
                 _context.PaymentTransactions.Add(transaction);
+
                 await _context.SaveChangesAsync();
 
+                // Redirect customer to Paystack checkout
                 return Ok(new
                 {
                     checkoutUrl = payment.AuthorizationUrl
@@ -182,27 +252,30 @@ public class CartController : Controller
             catch (Exception ex)
             {
                 _logger.LogError(
-                    ex,
-                    "Paystack checkout initialization failed for order {OrderNumber}",
-                    order.OrderNumber
-                );
+                    "Paystack checkout failed for order {OrderNumber}: {ErrorType}",
+                    order.OrderNumber,
+                    ex.GetType().Name);
 
                 order.Status = OrderStatus.Failed;
+
                 await _context.SaveChangesAsync();
 
                 return StatusCode(502, new
                 {
-                    message = "We could not start your payment. Please try again."
+                    message =
+                        "We could not start your payment. Please try again."
                 });
             }
         }
     }
 
+    // CHECKOUT REQUEST MODEL
     public class CheckoutRequest
     {
         public List<CheckoutItem> Items { get; set; } = new();
     }
 
+    // CHECKOUT ITEM MODEL
     public class CheckoutItem
     {
         public int BookId { get; set; }

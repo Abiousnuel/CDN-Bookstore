@@ -1,6 +1,7 @@
 
 using BookHaven.Data;
 using BookHaven.Models;
+using BookHaven.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -12,10 +13,12 @@ namespace BookHaven.Controllers
     public class AdminController : Controller
     {
         private readonly ApplicationDbContext _context;
-        private readonly IWebHostEnvironment _environment;
+        private readonly StorageService _storage;
+        private readonly ILogger<AdminController> _logger;
 
         private const long MaxImageSize = 5 * 1024 * 1024;
         private const long MaxPdfSize = 50 * 1024 * 1024;
+        private const long MaxRequestSize = 60 * 1024 * 1024;
 
         private readonly string[] _allowedImageExtensions =
         {
@@ -24,18 +27,28 @@ namespace BookHaven.Controllers
 
         public AdminController(
             ApplicationDbContext context,
-            IWebHostEnvironment environment)
+            StorageService storage,
+            ILogger<AdminController> logger)
         {
             _context = context;
-            _environment = environment;
+            _storage = storage;
+            _logger = logger;
         }
 
+        // ADMIN DASHBOARD
         public async Task<IActionResult> Index()
         {
-            ViewBag.TotalBooks = await _context.Books.CountAsync();
-            ViewBag.TotalCategories = await _context.Categories.CountAsync();
-            ViewBag.ActiveBooks = await _context.Books.CountAsync(b => b.IsActive);
-            ViewBag.TotalOrders = await _context.Orders.CountAsync();
+            ViewBag.TotalBooks =
+                await _context.Books.CountAsync();
+
+            ViewBag.TotalCategories =
+                await _context.Categories.CountAsync();
+
+            ViewBag.ActiveBooks =
+                await _context.Books.CountAsync(b => b.IsActive);
+
+            ViewBag.TotalOrders =
+                await _context.Orders.CountAsync();
 
             var books = await _context.Books
                 .Include(b => b.Category)
@@ -45,6 +58,7 @@ namespace BookHaven.Controllers
             return View(books);
         }
 
+        // CREATE BOOK
         [HttpGet]
         public async Task<IActionResult> Create()
         {
@@ -54,62 +68,65 @@ namespace BookHaven.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [RequestSizeLimit(MaxRequestSize)]
+        [RequestFormLimits(MultipartBodyLengthLimit = MaxRequestSize)]
         public async Task<IActionResult> Create(
+            [Bind("Title,Author,Description,Price,CategoryId,ISBN")]
             Book book,
             IFormFile? coverFile,
             IFormFile? pdfFile)
         {
-            if (string.IsNullOrWhiteSpace(book.Title))
-                ModelState.AddModelError("Title", "Book title is required.");
+            await ValidateBookAsync(book);
 
-            if (string.IsNullOrWhiteSpace(book.Author))
-                ModelState.AddModelError("Author", "Author is required.");
+            await ValidateCoverFileAsync(coverFile);
 
-            if (book.Price <= 0)
-                ModelState.AddModelError("Price", "Enter a price greater than zero.");
+            await ValidatePdfFileAsync(
+                pdfFile, required: true);
 
-            if (book.CategoryId <= 0 ||
-                !await _context.Categories.AnyAsync(c => c.Id == book.CategoryId))
-            {
-                ModelState.AddModelError("CategoryId", "Please select a valid category.");
-            }
-
-            if (!ValidateCoverFile(coverFile))
+            if (!ModelState.IsValid)
             {
                 await LoadCategories();
                 return View(book);
             }
 
-            if (!await ValidatePdfFileAsync(pdfFile, required: true))
+            book.DateAdded = DateTime.UtcNow;
+            book.IsActive = true;
+
+            try
             {
+                // Upload cover to Supabase
+                book.CoverImage = coverFile != null
+                    ? await _storage.UploadCoverAsync(coverFile)
+                    : "/images/books/default-cover.png";
+
+                // Upload PDF to private Supabase storage
+                book.FilePath =
+                    await _storage.UploadPdfAsync(pdfFile!);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    "Book upload failed: {ErrorType}",
+                    ex.GetType().Name);
+
+                ModelState.AddModelError(
+                    "",
+                    "Unable to upload book files. Please try again.");
+
                 await LoadCategories();
                 return View(book);
             }
 
-            if (ModelState.IsValid)
-            {
-                book.DateAdded = DateTime.UtcNow;
-                book.IsActive = true;
+            _context.Books.Add(book);
 
-                if (coverFile != null)
-                    book.CoverImage = await SaveCoverFile(coverFile);
-                else if (string.IsNullOrWhiteSpace(book.CoverImage))
-                    book.CoverImage =
-                        "https://placehold.co/400x550/102B4E/FFFFFF?text=Book+Cover";
+            await _context.SaveChangesAsync();
 
-                book.FilePath = await SavePdfFileAsync(pdfFile!);
+            TempData["Success"] = "Book added successfully!";
 
-                _context.Books.Add(book);
-                await _context.SaveChangesAsync();
-
-                TempData["Success"] = "Book added successfully!";
-                return RedirectToAction(nameof(Index));
-            }
-
-            await LoadCategories();
-            return View(book);
+            return RedirectToAction(nameof(Index));
         }
 
+        // EDIT BOOK
         [HttpGet]
         public async Task<IActionResult> Edit(int id)
         {
@@ -119,13 +136,17 @@ namespace BookHaven.Controllers
                 return NotFound();
 
             await LoadCategories();
+
             return View(book);
         }
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [RequestSizeLimit(MaxRequestSize)]
+        [RequestFormLimits(MultipartBodyLengthLimit = MaxRequestSize)]
         public async Task<IActionResult> Edit(
             int id,
+            [Bind("Id,Title,Author,Description,Price,CategoryId,ISBN")]
             Book book,
             IFormFile? coverFile,
             IFormFile? pdfFile)
@@ -133,71 +154,77 @@ namespace BookHaven.Controllers
             if (id != book.Id)
                 return NotFound();
 
-            if (string.IsNullOrWhiteSpace(book.Title))
-                ModelState.AddModelError("Title", "Book title is required.");
+            var existingBook =
+                await _context.Books.FindAsync(id);
 
-            if (string.IsNullOrWhiteSpace(book.Author))
-                ModelState.AddModelError("Author", "Author is required.");
+            if (existingBook == null)
+                return NotFound();
 
-            if (book.Price <= 0)
-                ModelState.AddModelError("Price", "Enter a price greater than zero.");
+            book.CoverImage = existingBook.CoverImage;
+            book.FilePath = existingBook.FilePath;
 
-            if (book.CategoryId <= 0 ||
-                !await _context.Categories.AnyAsync(c => c.Id == book.CategoryId))
-            {
-                ModelState.AddModelError("CategoryId", "Please select a valid category.");
-            }
+            await ValidateBookAsync(book);
 
-            if (!ValidateCoverFile(coverFile))
-            {
-                await LoadCategories();
-                return View(book);
-            }
+            await ValidateCoverFileAsync(coverFile);
 
-            if (!await ValidatePdfFileAsync(pdfFile, required: false))
+            await ValidatePdfFileAsync(
+                pdfFile, required: false);
+
+            if (!ModelState.IsValid)
             {
                 await LoadCategories();
                 return View(book);
             }
 
-            if (ModelState.IsValid)
+            var newCover = existingBook.CoverImage;
+            var newPdf = existingBook.FilePath;
+
+            try
             {
-                var existingBook = await _context.Books.FindAsync(id);
-
-                if (existingBook == null)
-                    return NotFound();
-
-                existingBook.Title = book.Title;
-                existingBook.Author = book.Author;
-                existingBook.Description = book.Description;
-                existingBook.Price = book.Price;
-                existingBook.CategoryId = book.CategoryId;
-                existingBook.ISBN = book.ISBN;
-
                 if (coverFile != null)
                 {
-                    var newCover = await SaveCoverFile(coverFile);
-                    DeleteCoverFile(existingBook.CoverImage);
-                    existingBook.CoverImage = newCover;
+                    newCover =
+                        await _storage.UploadCoverAsync(coverFile);
                 }
 
                 if (pdfFile != null)
                 {
-                    var newPdf = await SavePdfFileAsync(pdfFile);
-                    DeletePdfFile(existingBook.FilePath);
-                    existingBook.FilePath = newPdf;
+                    newPdf =
+                        await _storage.UploadPdfAsync(pdfFile);
                 }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    "Book replacement upload failed: {ErrorType}",
+                    ex.GetType().Name);
 
-                await _context.SaveChangesAsync();
+                ModelState.AddModelError(
+                    "",
+                    "Unable to upload the replacement files.");
 
-                TempData["Success"] = "Book updated successfully!";
-                return RedirectToAction(nameof(Index));
+                await LoadCategories();
+                return View(book);
             }
 
-            await LoadCategories();
-            return View(book);
+            existingBook.Title = book.Title;
+            existingBook.Author = book.Author;
+            existingBook.Description = book.Description;
+            existingBook.Price = book.Price;
+            existingBook.CategoryId = book.CategoryId;
+            existingBook.ISBN = book.ISBN;
+
+            existingBook.CoverImage = newCover;
+            existingBook.FilePath = newPdf;
+
+            await _context.SaveChangesAsync();
+
+            TempData["Success"] = "Book updated successfully!";
+
+            return RedirectToAction(nameof(Index));
         }
 
+        // DELETE BOOK
         [HttpGet]
         public async Task<IActionResult> Delete(int id)
         {
@@ -234,16 +261,14 @@ namespace BookHaven.Controllers
                 book.IsActive = false;
 
                 TempData["Success"] =
-                    "The book belongs to an existing order, so it was deactivated instead of permanently deleted.";
+                    "The book belongs to an existing order and has been deactivated.";
             }
             else
             {
-                DeleteCoverFile(book.CoverImage);
-                DeletePdfFile(book.FilePath);
-
                 _context.Books.Remove(book);
 
-                TempData["Success"] = "Book deleted successfully!";
+                TempData["Success"] =
+                    "Book deleted successfully!";
             }
 
             await _context.SaveChangesAsync();
@@ -251,25 +276,55 @@ namespace BookHaven.Controllers
             return RedirectToAction(nameof(Index));
         }
 
-        private bool ValidateCoverFile(IFormFile? coverFile)
+        // VALIDATE BOOK INFORMATION
+        private async Task ValidateBookAsync(Book book)
+        {
+            if (string.IsNullOrWhiteSpace(book.Title))
+            {
+                ModelState.AddModelError(
+                    "Title", "Book title is required.");
+            }
+
+            if (string.IsNullOrWhiteSpace(book.Author))
+            {
+                ModelState.AddModelError(
+                    "Author", "Author is required.");
+            }
+
+            if (book.Price <= 0)
+            {
+                ModelState.AddModelError(
+                    "Price", "Enter a price greater than zero.");
+            }
+
+            if (book.CategoryId <= 0 ||
+                !await _context.Categories.AnyAsync(
+                    c => c.Id == book.CategoryId))
+            {
+                ModelState.AddModelError(
+                    "CategoryId", "Please select a valid category.");
+            }
+        }
+
+        // VALIDATE COVER IMAGE
+        private async Task ValidateCoverFileAsync(
+            IFormFile? coverFile)
         {
             if (coverFile == null)
-                return true;
+                return;
 
-            if (coverFile.Length == 0)
+            if (coverFile.Length == 0 ||
+                coverFile.Length > MaxImageSize)
             {
-                ModelState.AddModelError("coverFile", "The selected image is empty.");
-                return false;
+                ModelState.AddModelError(
+                    "coverFile",
+                    "Select a valid image not exceeding 5 MB.");
+
+                return;
             }
 
-            if (coverFile.Length > MaxImageSize)
-            {
-                ModelState.AddModelError("coverFile", "Image size must not exceed 5 MB.");
-                return false;
-            }
-
-            var extension =
-                Path.GetExtension(coverFile.FileName).ToLowerInvariant();
+            var extension = Path.GetExtension(
+                coverFile.FileName).ToLowerInvariant();
 
             if (!_allowedImageExtensions.Contains(extension))
             {
@@ -277,13 +332,52 @@ namespace BookHaven.Controllers
                     "coverFile",
                     "Only JPG, JPEG, PNG and WEBP images are allowed.");
 
-                return false;
+                return;
             }
 
-            return true;
+            var header = new byte[12];
+
+            using var stream = coverFile.OpenReadStream();
+
+            var count = await stream.ReadAtLeastAsync(
+                header.AsMemory(), 12, false);
+
+            bool validImage = extension switch
+            {
+                ".jpg" or ".jpeg" =>
+                    count >= 3 &&
+                    header[0] == 0xFF &&
+                    header[1] == 0xD8 &&
+                    header[2] == 0xFF,
+
+                ".png" =>
+                    count >= 8 &&
+                    header.AsSpan(0, 8).SequenceEqual(
+                        new byte[]
+                        {
+                            137, 80, 78, 71, 13, 10, 26, 10
+                        }),
+
+                ".webp" =>
+                    count >= 12 &&
+                    System.Text.Encoding.ASCII
+                        .GetString(header, 0, 4) == "RIFF" &&
+                    System.Text.Encoding.ASCII
+                        .GetString(header, 8, 4) == "WEBP",
+
+                _ => false
+            };
+
+            if (!validImage)
+            {
+                ModelState.AddModelError(
+                    "coverFile",
+                    "The uploaded file is not a valid image.");
+            }
         }
 
-        private async Task<bool> ValidatePdfFileAsync(
+        // VALIDATE PDF
+        private async Task ValidatePdfFileAsync(
             IFormFile? pdfFile,
             bool required)
         {
@@ -294,147 +388,50 @@ namespace BookHaven.Controllers
                     ModelState.AddModelError(
                         "pdfFile",
                         "Please upload the book's PDF file.");
-
-                    return false;
                 }
 
-                return true;
+                return;
             }
 
-            if (pdfFile.Length == 0)
-            {
-                ModelState.AddModelError("pdfFile", "The selected PDF is empty.");
-                return false;
-            }
-
-            if (pdfFile.Length > MaxPdfSize)
+            if (pdfFile.Length == 0 ||
+                pdfFile.Length > MaxPdfSize)
             {
                 ModelState.AddModelError(
                     "pdfFile",
-                    "PDF size must not exceed 50 MB.");
+                    "Select a valid PDF not exceeding 50 MB.");
 
-                return false;
+                return;
             }
 
-            var extension =
-                Path.GetExtension(pdfFile.FileName).ToLowerInvariant();
+            var extension = Path.GetExtension(
+                pdfFile.FileName).ToLowerInvariant();
 
             if (extension != ".pdf")
             {
                 ModelState.AddModelError(
-                    "pdfFile",
-                    "Only PDF files are allowed.");
+                    "pdfFile", "Only PDF files are allowed.");
 
-                return false;
+                return;
             }
 
             var signature = new byte[5];
 
             using var stream = pdfFile.OpenReadStream();
 
-            var bytesRead = await stream.ReadAsync(signature, 0, signature.Length);
+            var bytesRead = await stream.ReadAtLeastAsync(
+                signature.AsMemory(), 5, false);
 
             if (bytesRead != 5 ||
-                !System.Text.Encoding.ASCII.GetString(signature).Equals("%PDF-"))
+                System.Text.Encoding.ASCII
+                    .GetString(signature) != "%PDF-")
             {
                 ModelState.AddModelError(
                     "pdfFile",
                     "The uploaded file is not a valid PDF.");
-
-                return false;
             }
-
-            return true;
         }
 
-        private async Task<string> SaveCoverFile(IFormFile coverFile)
-        {
-            var folder = Path.Combine(
-                _environment.WebRootPath,
-                "images",
-                "books");
-
-            Directory.CreateDirectory(folder);
-
-            var extension =
-                Path.GetExtension(coverFile.FileName).ToLowerInvariant();
-
-            var fileName = $"{Guid.NewGuid()}{extension}";
-            var filePath = Path.Combine(folder, fileName);
-
-            using (var stream = new FileStream(filePath, FileMode.Create))
-            {
-                await coverFile.CopyToAsync(stream);
-            }
-
-            return $"/images/books/{fileName}";
-        }
-
-        private async Task<string> SavePdfFileAsync(IFormFile pdfFile)
-        {
-            var folder = Path.Combine(
-                _environment.ContentRootPath,
-                "App_Data",
-                "BookFiles");
-
-            Directory.CreateDirectory(folder);
-
-            var fileName = $"{Guid.NewGuid()}.pdf";
-            var filePath = Path.Combine(folder, fileName);
-
-            using (var stream = new FileStream(filePath, FileMode.Create))
-            {
-                await pdfFile.CopyToAsync(stream);
-            }
-
-            return fileName;
-        }
-
-        private void DeleteCoverFile(string? coverImage)
-        {
-            if (string.IsNullOrWhiteSpace(coverImage))
-                return;
-
-            if (!coverImage.StartsWith(
-                "/images/books/",
-                StringComparison.OrdinalIgnoreCase))
-                return;
-
-            var fileName = Path.GetFileName(coverImage);
-
-            if (string.IsNullOrWhiteSpace(fileName))
-                return;
-
-            var filePath = Path.Combine(
-                _environment.WebRootPath,
-                "images",
-                "books",
-                fileName);
-
-            if (System.IO.File.Exists(filePath))
-                System.IO.File.Delete(filePath);
-        }
-
-        private void DeletePdfFile(string? fileName)
-        {
-            if (string.IsNullOrWhiteSpace(fileName))
-                return;
-
-            var safeFileName = Path.GetFileName(fileName);
-
-            if (safeFileName != fileName)
-                return;
-
-            var filePath = Path.Combine(
-                _environment.ContentRootPath,
-                "App_Data",
-                "BookFiles",
-                safeFileName);
-
-            if (System.IO.File.Exists(filePath))
-                System.IO.File.Delete(filePath);
-        }
-
+        // LOAD CATEGORIES
         private async Task LoadCategories()
         {
             ViewBag.Categories = new SelectList(

@@ -6,102 +6,288 @@
     Layout = "_Layout";
 }
 
-<div class="container mt-5">
-    <h1>BookHaven Admin Dashboard</h1>
-    <p>Manage your online bookstore.</p>
+<section class="admin-section section-padding">
 
-    @if (TempData["Success"] != null)
-    {
-        <div class="alert alert-success">
-            @TempData["Success"]
-        </div>
-    }
+    <div class="container">
 
-    <div class="row mt-4">
-        <div class="col-md-3 mb-3">
-            <div class="card p-3 shadow-sm">
-                <h5>Total Books</h5>
-                <h2>@ViewBag.TotalBooks</h2>
+        <!-- DASHBOARD HEADER -->
+        <div class="admin-header">
+
+            <div>
+                <h1>Admin Dashboard</h1>
+
+                <p>
+                    Manage your Christ Dominion Network bookstore.
+                </p>
             </div>
+
+            <a asp-controller="Admin"
+               asp-action="Create"
+               class="btn primary-btn">
+
+                + Add New Book
+
+            </a>
+
         </div>
 
-        <div class="col-md-3 mb-3">
-            <div class="card p-3 shadow-sm">
-                <h5>Categories</h5>
-                <h2>@ViewBag.TotalCategories</h2>
+        <!-- SUCCESS NOTIFICATION -->
+        @if (TempData["Success"] != null)
+        {
+            <div class="alert alert-success alert-dismissible fade show"
+                 role="alert">
+
+                @TempData["Success"]
+
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="alert"
+                        aria-label="Close">
+                </button>
+
             </div>
+        }
+
+        <!-- DASHBOARD STATISTICS -->
+        <div class="row g-3 mb-5">
+
+            <div class="col-6 col-lg-3">
+
+                <div class="admin-stat-card">
+
+                    <div class="admin-stat-icon">📚</div>
+
+                    <span>Total Books</span>
+
+                    <h2>@ViewBag.TotalBooks</h2>
+
+                </div>
+
+            </div>
+
+            <div class="col-6 col-lg-3">
+
+                <div class="admin-stat-card">
+
+                    <div class="admin-stat-icon">📂</div>
+
+                    <span>Categories</span>
+
+                    <h2>@ViewBag.TotalCategories</h2>
+
+                </div>
+
+            </div>
+
+            <div class="col-6 col-lg-3">
+
+                <div class="admin-stat-card">
+
+                    <div class="admin-stat-icon">✓</div>
+
+                    <span>Active Books</span>
+
+                    <h2>@ViewBag.ActiveBooks</h2>
+
+                </div>
+
+            </div>
+
+            <div class="col-6 col-lg-3">
+
+                <div class="admin-stat-card">
+
+                    <div class="admin-stat-icon">🛒</div>
+
+                    <span>Total Orders</span>
+
+                    <h2>@ViewBag.TotalOrders</h2>
+
+                </div>
+
+            </div>
+
         </div>
 
-        <div class="col-md-3 mb-3">
-            <div class="card p-3 shadow-sm">
-                <h5>Active Books</h5>
-                <h2>@ViewBag.ActiveBooks</h2>
+        <!-- BOOK MANAGEMENT -->
+        <div class="admin-panel">
+
+            <div class="admin-panel-header">
+
+                <div>
+                    <h3>Book Management</h3>
+
+                    <p>View and manage your book collection.</p>
+                </div>
+
+                <input type="search"
+                       id="adminBookSearch"
+                       class="form-control admin-search"
+                       placeholder="Search books..."
+                       aria-label="Search books"
+                       autocomplete="off" />
+
             </div>
+
+            <div class="table-responsive">
+
+                <table class="table admin-table align-middle">
+
+                    <thead>
+
+                        <tr>
+                            <th>Book</th>
+                            <th>Author</th>
+                            <th>Category</th>
+                            <th>Price</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+
+                    </thead>
+
+                    <tbody id="adminBookList">
+
+                        @if (Model != null && Model.Any())
+                        {
+                            @foreach (var book in Model)
+                            {
+                                var coverImage = string.IsNullOrWhiteSpace(book.CoverImage)
+                                    ? "/images/books/default-cover.png"
+                                    : book.CoverImage;
+
+                                <tr class="admin-book-row">
+
+                                    <td>
+
+                                        <div class="admin-book-details">
+
+                                            <img src="@coverImage"
+                                                 alt="@book.Title"
+                                                 loading="lazy"
+                                                 onerror="this.onerror=null;this.src='/images/books/default-cover.png';" />
+
+                                            <strong>@book.Title</strong>
+
+                                        </div>
+
+                                    </td>
+
+                                    <td>@book.Author</td>
+
+                                    <td>@book.Category?.Name</td>
+
+                                    <td class="admin-book-price">
+                                        ₦@book.Price.ToString("N2")
+                                    </td>
+
+                                    <td>
+
+                                        @if (book.IsActive)
+                                        {
+                                            <span class="admin-status active-status">
+                                                Active
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="admin-status inactive-status">
+                                                Inactive
+                                            </span>
+                                        }
+
+                                    </td>
+
+                                    <td>
+
+                                        <div class="admin-actions">
+
+                                            <a asp-controller="Admin"
+                                               asp-action="Edit"
+                                               asp-route-id="@book.Id"
+                                               class="btn admin-edit-btn">
+
+                                                Edit
+
+                                            </a>
+
+                                            <a asp-controller="Admin"
+                                               asp-action="Delete"
+                                               asp-route-id="@book.Id"
+                                               class="btn admin-delete-btn">
+
+                                                Delete
+
+                                            </a>
+
+                                        </div>
+
+                                    </td>
+
+                                </tr>
+                            }
+                        }
+                        else
+                        {
+                            <tr>
+                                <td colspan="6"
+                                    class="text-center py-5 text-muted">
+
+                                    No books have been added yet.
+
+                                </td>
+                            </tr>
+                        }
+
+                    </tbody>
+
+                </table>
+
+                <p id="adminNoResults"
+                   class="text-center text-muted py-4"
+                   hidden>
+
+                    No matching books found.
+
+                </p>
+
+            </div>
+
         </div>
 
-        <div class="col-md-3 mb-3">
-            <div class="card p-3 shadow-sm">
-                <h5>Total Orders</h5>
-                <h2>@ViewBag.TotalOrders</h2>
-            </div>
-        </div>
     </div>
 
-    <hr />
+</section>
 
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h3>Book Management</h3>
+@section Scripts {
 
-        <a asp-controller="Admin" asp-action="Create"
-           class="btn btn-primary">
-            Add New Book
-        </a>
-    </div>
+    <script>
+        const adminSearch = document.getElementById('adminBookSearch');
+        const adminRows = document.querySelectorAll('.admin-book-row');
+        const adminNoResults = document.getElementById('adminNoResults');
 
-    <div class="table-responsive">
-        <table class="table table-bordered table-striped">
-            <thead>
-                <tr>
-                    <th>Title</th>
-                    <th>Author</th>
-                    <th>Category</th>
-                    <th>Price</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
+        adminSearch.addEventListener('input', function () {
 
-            <tbody>
-                @foreach (var book in Model)
-                {
-                    <tr>
-                        <td>@book.Title</td>
-                        <td>@book.Author</td>
-                        <td>@book.Category?.Name</td>
-                        <td>₦@book.Price.ToString("N2")</td>
+            const query = this.value.toLowerCase().trim();
+            let visibleCount = 0;
 
-                        <td>
-                            @(book.IsActive ? "Active" : "Inactive")
-                        </td>
+            adminRows.forEach(function (row) {
 
-                        <td>
-                            <a asp-controller="Admin"
-                               asp-action="Edit"
-                               asp-route-id="@book.Id"
-                               class="btn btn-sm btn-warning">
-                                Edit
-                            </a>
+                const matches = row.textContent
+                    .toLowerCase()
+                    .includes(query);
 
-                            <a asp-controller="Admin"
-                               asp-action="Delete"
-                               asp-route-id="@book.Id"
-                               class="btn btn-sm btn-danger">
-                                Delete
-                            </a>
-                        </td>
-                    </tr>
+                row.hidden = !matches;
+
+                if (matches) {
+                    visibleCount++;
                 }
-            </tbody>
-        </table>
-    </div>
-</div>
+
+            });
+
+            adminNoResults.hidden =
+                visibleCount > 0 || query === '';
+
+        });
+    </script>
+}
