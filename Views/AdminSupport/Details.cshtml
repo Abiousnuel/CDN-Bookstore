@@ -1,0 +1,249 @@
+
+@using BookHaven.Models
+@model BookHaven.Models.SupportTicket
+
+@{
+    ViewData["Title"] = "Manage Support Ticket";
+
+    var statusClass = Model.Status switch
+    {
+        SupportStatus.Open => "support-status-open",
+        SupportStatus.InProgress => "support-status-progress",
+        SupportStatus.Resolved => "support-status-resolved",
+        _ => "support-status-closed"
+    };
+}
+
+<section class="support-inner-page">
+    <div class="container">
+
+        <a asp-controller="AdminSupport"
+           asp-action="Index"
+           class="support-back-link">
+            ← Back to Support Tickets
+        </a>
+
+        <div class="support-page-heading mt-4">
+
+            <div>
+                <small class="support-ticket-reference">
+                    @Model.TicketNumber
+                </small>
+
+                <h1>@Model.Subject</h1>
+
+                <p>@Model.Category</p>
+            </div>
+
+            <span class="support-status @statusClass">
+                @(Model.Status == SupportStatus.InProgress
+                    ? "In Progress"
+                    : Model.Status.ToString())
+            </span>
+
+        </div>
+
+        @if (TempData["SupportSuccess"] != null)
+        {
+            <div class="alert alert-success" role="status">
+                @TempData["SupportSuccess"]
+            </div>
+        }
+
+        @if (TempData["SupportError"] != null)
+        {
+            <div class="alert alert-danger" role="alert">
+                @TempData["SupportError"]
+            </div>
+        }
+
+        <div class="row g-4">
+
+            <div class="col-lg-8">
+
+                <div class="support-conversation">
+
+                    <h3 class="mb-4">Ticket Conversation</h3>
+
+                    @foreach (var item in Model.Messages
+                        .OrderBy(m => m.DateCreated)
+                        .ThenBy(m => m.Id))
+                    {
+                        <div class="support-message-row
+                            @(item.IsStaffReply
+                                ? "customer-message"
+                                : "staff-message")">
+
+                            <div class="support-message-bubble">
+
+                                <div class="support-message-header">
+
+                                    <strong>
+                                        @(item.IsStaffReply
+                                            ? "CDN Support Team"
+                                            : Model.CustomerName)
+                                    </strong>
+
+                                    <small>
+                                        @item.DateCreated.ToString("dd MMM yyyy, HH:mm")
+                                        UTC
+                                    </small>
+
+                                </div>
+
+                                <div class="support-message-text">@item.Message</div>
+
+                            </div>
+
+                        </div>
+                    }
+
+                </div>
+
+                @if (Model.Status != SupportStatus.Closed)
+                {
+                    <div class="support-form-card mt-4">
+
+                        <h2>Reply to Customer</h2>
+
+                        @if (ViewBag.CustomerEmailVerified != true)
+                        {
+                            <div class="alert alert-warning">
+                                This customer's email address
+                                has not been verified for this ticket.
+                                Do not disclose confidential account
+                                or payment information.
+                            </div>
+                        }
+
+                        <form asp-controller="AdminSupport"
+                              asp-action="Reply"
+                              asp-route-id="@Model.Id"
+                              asp-antiforgery="true"
+                              method="post">
+
+                            <label for="message"
+                                   class="form-label">
+                                Your Response
+                            </label>
+
+                            <textarea id="message"
+                                      name="message"
+                                      class="form-control"
+                                      rows="6"
+                                      maxlength="5000"
+                                      placeholder="Write your response to the customer..."
+                                      required></textarea>
+
+                            <button type="submit"
+                                    class="support-gold-btn mt-3">
+                                Send Response →
+                            </button>
+
+                        </form>
+
+                    </div>
+                }
+                else
+                {
+                    <div class="alert alert-secondary mt-4">
+                        This ticket is closed. Change its status
+                        to Open or In Progress to send another reply.
+                    </div>
+                }
+
+            </div>
+
+            <div class="col-lg-4">
+
+                <aside class="support-sidebar">
+
+                    <h3>Customer Information</h3>
+
+                    <div class="support-help-item">
+                        <small>Customer Name</small>
+                        <h5 class="mt-2">@Model.CustomerName</h5>
+                    </div>
+
+                    <div class="support-help-item">
+                        <small>Email Address</small>
+                        <p class="mt-2 text-break">
+                            @Model.Email
+                        </p>
+
+                        @if (ViewBag.CustomerEmailVerified == true)
+                        {
+                            <span class="support-status support-status-resolved">
+                                Verified
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="support-status support-status-open">
+                                Unverified
+                            </span>
+                        }
+                    </div>
+
+                    <div class="support-help-item">
+                        <small>Account Type</small>
+
+                        <h5 class="mt-2">
+                            @(Model.UserId == null
+                                ? "Guest"
+                                : "Registered Customer")
+                        </h5>
+                    </div>
+
+                    <div class="support-help-item">
+                        <small>Date Submitted</small>
+
+                        <p class="mt-2">
+                            @Model.DateCreated.ToString("dd MMM yyyy, HH:mm")
+                            UTC
+                        </p>
+                    </div>
+
+                    <div class="support-help-item">
+
+                        <h5>Update Ticket Status</h5>
+
+                        <form asp-controller="AdminSupport"
+                              asp-action="UpdateStatus"
+                              asp-route-id="@Model.Id"
+                              asp-antiforgery="true"
+                              method="post">
+
+                            <select name="status"
+                                    class="form-select mb-3"
+                                    aria-label="Ticket status">
+
+                                @foreach (var status in Enum.GetValues<SupportStatus>())
+                                {
+                                    <option value="@status"
+                                            selected="@(Model.Status == status)">
+                                        @(status == SupportStatus.InProgress
+                                            ? "In Progress"
+                                            : status.ToString())
+                                    </option>
+                                }
+
+                            </select>
+
+                            <button type="submit"
+                                    class="support-gold-btn w-100">
+                                Update Status
+                            </button>
+
+                        </form>
+
+                    </div>
+
+                </aside>
+
+            </div>
+
+        </div>
+
+    </div>
+</section>

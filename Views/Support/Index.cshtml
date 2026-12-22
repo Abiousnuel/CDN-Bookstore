@@ -1,0 +1,288 @@
+
+@model BookHaven.Controllers.SupportTicketInput
+
+@{
+    ViewData["Title"] = "Customer Support";
+}
+
+<section class="support-hero">
+    <div class="container">
+        <div class="support-hero-content">
+
+            <h1>How can we help you?</h1>
+
+            <p>
+                Need assistance with your account, payment or
+                purchased books? Our support team is here to help.
+            </p>
+
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                <a asp-controller="Support"
+                   asp-action="MyTickets"
+                   class="support-gold-btn">
+                    View My Support Tickets →
+                </a>
+            }
+
+        </div>
+    </div>
+</section>
+
+<section class="support-page">
+    <div class="container">
+
+        <div class="support-categories">
+
+            <div class="support-category-card">
+                <div class="support-category-icon">💳</div>
+                <h5>Payment Support</h5>
+                <p>Failed or unconfirmed payments.</p>
+            </div>
+
+            <div class="support-category-card">
+                <div class="support-category-icon">📥</div>
+                <h5>Download Issues</h5>
+                <p>Access your purchased e-books.</p>
+            </div>
+
+            <div class="support-category-card">
+                <div class="support-category-icon">👤</div>
+                <h5>Account Support</h5>
+                <p>Registration, login and passwords.</p>
+            </div>
+
+            <div class="support-category-card">
+                <div class="support-category-icon">📚</div>
+                <h5>General Enquiries</h5>
+                <p>Book information and other questions.</p>
+            </div>
+
+        </div>
+
+        <div class="row g-4 mt-5">
+
+            <div class="col-lg-8">
+
+                <div class="support-form-card">
+
+                    <h2>Submit a Support Request</h2>
+
+                    <p class="support-muted mb-4">
+                        Tell us what happened and we will review
+                        your request.
+                    </p>
+
+                    @if (TempData["SupportSuccess"] != null)
+                    {
+                        <div class="alert alert-success"
+                             role="status">
+                            @TempData["SupportSuccess"]
+                        </div>
+                    }
+
+                    <form asp-controller="Support"
+                          asp-action="Create"
+                          asp-antiforgery="true"
+                          method="post">
+
+                        <div asp-validation-summary="All"
+                             class="text-danger mb-3">
+                        </div>
+
+                        <div class="row g-3">
+
+                            <div class="col-md-6">
+                                <label asp-for="CustomerName"
+                                       class="form-label">
+                                    Full Name
+                                </label>
+
+                                <input asp-for="CustomerName"
+                                       class="form-control"
+                                       placeholder="Your full name"
+                                       autocomplete="name"
+                                       maxlength="150"
+                                       required />
+
+                                <span asp-validation-for="CustomerName"
+                                      class="text-danger"></span>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label asp-for="Email"
+                                       class="form-label">
+                                    Email Address
+                                </label>
+
+                                @if (User.Identity?.IsAuthenticated == true)
+                                {
+                                    <input asp-for="Email"
+                                           type="email"
+                                           class="form-control"
+                                           readonly />
+                                }
+                                else
+                                {
+                                    <input asp-for="Email"
+                                           type="email"
+                                           class="form-control"
+                                           placeholder="Your email address"
+                                           autocomplete="email"
+                                           maxlength="254"
+                                           required />
+                                }
+
+                                <span asp-validation-for="Email"
+                                      class="text-danger"></span>
+                            </div>
+
+                            <div class="col-12">
+                                <label asp-for="Category"
+                                       class="form-label">
+                                    Support Category
+                                </label>
+
+                                <select asp-for="Category"
+                                        class="form-select"
+                                        required>
+
+                                    <option value="">
+                                        Select your issue
+                                    </option>
+
+                                    <option value="0">
+                                        Payment Issues
+                                    </option>
+
+                                    <option value="1">
+                                        Download Issues
+                                    </option>
+
+                                    <option value="2">
+                                        Account Support
+                                    </option>
+
+                                    <option value="3">
+                                        Book Enquiry
+                                    </option>
+
+                                    <option value="4">
+                                        General Enquiry
+                                    </option>
+
+                                </select>
+
+                                <span asp-validation-for="Category"
+                                      class="text-danger"></span>
+                            </div>
+
+                            <div class="col-12">
+                                <label asp-for="Subject"
+                                       class="form-label">
+                                    Subject
+                                </label>
+
+                                <input asp-for="Subject"
+                                       class="form-control"
+                                       placeholder="Briefly describe the issue"
+                                       maxlength="200"
+                                       required />
+
+                                <span asp-validation-for="Subject"
+                                      class="text-danger"></span>
+                            </div>
+
+                            <div class="col-12">
+                                <label asp-for="Message"
+                                       class="form-label">
+                                    Your Message
+                                </label>
+
+                                <textarea asp-for="Message"
+                                          class="form-control"
+                                          rows="6"
+                                          maxlength="5000"
+                                          placeholder="Provide details about your request..."
+                                          required></textarea>
+
+                                <span asp-validation-for="Message"
+                                      class="text-danger"></span>
+                            </div>
+
+                        </div>
+
+                        <p class="small support-muted mt-3">
+                            Never include passwords, OTP codes or
+                            payment card details in your message.
+                        </p>
+
+                        <button type="submit"
+                                class="support-gold-btn w-100 mt-3">
+                            Submit Support Request →
+                        </button>
+
+                    </form>
+
+                </div>
+
+            </div>
+
+            <div class="col-lg-4">
+
+                <aside class="support-sidebar">
+
+                    <h3>Before you submit</h3>
+
+                    <div class="support-help-item">
+                        <h5>Payment problems</h5>
+                        <p>
+                            Include your order number or payment
+                            reference if available.
+                        </p>
+                    </div>
+
+                    <div class="support-help-item">
+                        <h5>Download problems</h5>
+                        <p>
+                            Include the title of your purchased book.
+                        </p>
+                    </div>
+
+                    <div class="support-help-item">
+                        <h5>Password problems</h5>
+                        <p>
+                            You can reset your password directly
+                            using our account recovery page.
+                        </p>
+
+                        <a asp-controller="Account"
+                           asp-action="ForgotPassword">
+                            Reset Password →
+                        </a>
+                    </div>
+
+                    <div class="support-help-item">
+                        <h5>Track your request</h5>
+                        <p>
+                            Keep your ticket reference for any
+                            future communication.
+                        </p>
+
+                        @if (User.Identity?.IsAuthenticated == true)
+                        {
+                            <a asp-controller="Support"
+                               asp-action="MyTickets">
+                                My Support Tickets →
+                            </a>
+                        }
+                    </div>
+
+                </aside>
+
+            </div>
+
+        </div>
+
+    </div>
+</section>

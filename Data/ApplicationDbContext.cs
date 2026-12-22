@@ -23,10 +23,37 @@ public class ApplicationDbContext
             => Set<PaymentTransaction>();
             public DbSet<DataProtectionKey> DataProtectionKeys
     => Set<DataProtectionKey>();
+    public DbSet<SupportTicket> SupportTickets
+    => Set<SupportTicket>();
+
+public DbSet<SupportTicketMessage> SupportTicketMessages
+    => Set<SupportTicketMessage>();
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+            // Support ticket configuration
+builder.Entity<SupportTicket>()
+    .HasIndex(t => t.TicketNumber)
+    .IsUnique();
+
+builder.Entity<SupportTicket>()
+    .HasIndex(t => new { t.Status, t.DateUpdated });
+
+builder.Entity<SupportTicket>()
+    .HasIndex(t => new { t.UserId, t.DateUpdated });
+
+builder.Entity<SupportTicket>()
+    .HasOne(t => t.User)
+    .WithMany()
+    .HasForeignKey(t => t.UserId)
+    .OnDelete(DeleteBehavior.SetNull);
+
+builder.Entity<SupportTicketMessage>()
+    .HasOne(m => m.SupportTicket)
+    .WithMany(t => t.Messages)
+    .HasForeignKey(m => m.SupportTicketId)
+    .OnDelete(DeleteBehavior.Cascade);
 
             // Decimal precision
             builder.Entity<Book>()

@@ -113,6 +113,7 @@ builder.Services.ConfigureApplicationCookie(options =>
 });
 builder.Services.AddHttpClient<PaystackService>();
 builder.Services.AddHttpClient<EmailService>();
+builder.Services.AddScoped<SupportEmailService>();
 builder.Services.AddScoped<OtpService>();
 builder.Services.AddSingleton<PasswordResetEmailService>();
 builder.Services.AddSingleton<StorageService>();
@@ -137,6 +138,19 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
                 AutoReplenishment = true
             }));
+            options.AddPolicy("SupportActions", context =>
+    RateLimitPartition.GetFixedWindowLimiter(
+        context.User.FindFirst(
+            System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+        ?? context.Connection.RemoteIpAddress?.ToString()
+        ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 5,
+            Window = TimeSpan.FromMinutes(10),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
 });
 
 var app = builder.Build();
@@ -210,9 +224,9 @@ app.UseStaticFiles();
 
 app.UseRouting();
 
-app.UseRateLimiter();
-
 app.UseAuthentication();
+
+app.UseRateLimiter();
 
 app.UseAuthorization();
 

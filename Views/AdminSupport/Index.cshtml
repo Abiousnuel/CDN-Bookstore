@@ -1,0 +1,260 @@
+
+@using BookHaven.Models
+@model IEnumerable<BookHaven.Models.SupportTicket>
+
+@{
+    ViewData["Title"] = "Support Management";
+
+    SupportStatus? selectedStatus =
+        ViewBag.StatusFilter is SupportStatus status
+            ? status
+            : null;
+
+    string search = ViewBag.Search ?? "";
+
+    int currentPage = ViewBag.CurrentPage ?? 1;
+    int totalPages = ViewBag.TotalPages ?? 1;
+}
+
+<section class="support-inner-page">
+    <div class="container">
+
+        <a asp-controller="Admin"
+           asp-action="Index"
+           class="support-back-link">
+            ← Back to Admin Dashboard
+        </a>
+
+        <div class="support-page-heading mt-4">
+
+            <div>
+                <h1>Support Management</h1>
+
+                <p>
+                    Manage customer enquiries and
+                    support conversations.
+                </p>
+            </div>
+
+        </div>
+
+        <div class="support-admin-stats">
+
+            <div class="support-admin-stat">
+                <span>Total Tickets</span>
+                <h2>@ViewBag.TotalTickets</h2>
+            </div>
+
+            <div class="support-admin-stat stat-open">
+                <span>Open</span>
+                <h2>@ViewBag.OpenTickets</h2>
+            </div>
+
+            <div class="support-admin-stat stat-progress">
+                <span>In Progress</span>
+                <h2>@ViewBag.InProgressTickets</h2>
+            </div>
+
+            <div class="support-admin-stat stat-resolved">
+                <span>Resolved</span>
+                <h2>@ViewBag.ResolvedTickets</h2>
+            </div>
+
+            <div class="support-admin-stat stat-closed">
+                <span>Closed</span>
+                <h2>@ViewBag.ClosedTickets</h2>
+            </div>
+
+        </div>
+
+        <div class="support-form-card mt-4">
+
+            <h2>Customer Support Tickets</h2>
+
+            <form asp-controller="AdminSupport"
+                  asp-action="Index"
+                  method="get"
+                  class="row g-3 mt-3 mb-4">
+
+                <div class="col-lg-7">
+                    <input type="search"
+                           name="search"
+                           value="@search"
+                           maxlength="200"
+                           class="form-control"
+                           aria-label="Search support tickets"
+                           placeholder="Search by name, email, subject or ticket number..." />
+                </div>
+
+                <div class="col-lg-3">
+                    <select name="status"
+                            class="form-select"
+                            aria-label="Filter by status">
+
+                        <option value="">All Statuses</option>
+
+                        @foreach (var item in Enum.GetValues<SupportStatus>())
+                        {
+                            <option value="@item"
+                                    selected="@(selectedStatus == item)">
+                                @(item == SupportStatus.InProgress
+                                    ? "In Progress"
+                                    : item.ToString())
+                            </option>
+                        }
+
+                    </select>
+                </div>
+
+                <div class="col-lg-2">
+                    <button type="submit"
+                            class="support-gold-btn w-100">
+                        Search
+                    </button>
+                </div>
+
+            </form>
+
+            @if (Model == null || !Model.Any())
+            {
+                <div class="text-center py-5">
+                    <div class="support-empty-icon">📩</div>
+                    <h4>No tickets found</h4>
+                    <p class="support-muted">
+                        New customer support requests will appear here.
+                    </p>
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+
+                    <table class="table support-admin-table align-middle">
+
+                        <thead>
+                            <tr>
+                                <th>Ticket</th>
+                                <th>Customer</th>
+                                <th>Category</th>
+                                <th>Status</th>
+                                <th>Updated (UTC)</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                            @foreach (var ticket in Model)
+                            {
+                                var statusClass = ticket.Status switch
+                                {
+                                    SupportStatus.Open =>
+                                        "support-status-open",
+
+                                    SupportStatus.InProgress =>
+                                        "support-status-progress",
+
+                                    SupportStatus.Resolved =>
+                                        "support-status-resolved",
+
+                                    _ => "support-status-closed"
+                                };
+
+                                <tr>
+
+                                    <td>
+                                        <small class="support-ticket-reference">
+                                            @ticket.TicketNumber
+                                        </small>
+
+                                        <strong class="d-block mt-1">
+                                            @ticket.Subject
+                                        </strong>
+                                    </td>
+
+                                    <td>
+                                        <strong>@ticket.CustomerName</strong>
+
+                                        <small class="d-block text-muted">
+                                            @ticket.Email
+                                        </small>
+
+                                        <small class="d-block text-muted">
+                                            @(ticket.UserId == null
+                                                ? "Guest"
+                                                : "Customer")
+                                        </small>
+                                    </td>
+
+                                    <td>@ticket.Category</td>
+
+                                    <td>
+                                        <span class="support-status @statusClass">
+                                            @(ticket.Status == SupportStatus.InProgress
+                                                ? "In Progress"
+                                                : ticket.Status.ToString())
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                        @ticket.DateUpdated.ToString("dd MMM yyyy, HH:mm")
+                                    </td>
+
+                                    <td>
+                                        <a asp-action="Details"
+                                           asp-route-id="@ticket.Id"
+                                           class="btn primary-btn btn-sm">
+                                            View Ticket
+                                        </a>
+                                    </td>
+
+                                </tr>
+                            }
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+                <div class="d-flex flex-wrap
+                            justify-content-between
+                            align-items-center mt-4 gap-3">
+
+                    <span class="support-muted">
+                        Page @currentPage of @totalPages
+                    </span>
+
+                    <div class="d-flex gap-2">
+
+                        @if (currentPage > 1)
+                        {
+                            <a asp-action="Index"
+                               asp-route-page="@(currentPage - 1)"
+                               asp-route-search="@search"
+                               asp-route-status="@selectedStatus"
+                               class="btn outline-btn">
+                                ← Previous
+                            </a>
+                        }
+
+                        @if (currentPage < totalPages)
+                        {
+                            <a asp-action="Index"
+                               asp-route-page="@(currentPage + 1)"
+                               asp-route-search="@search"
+                               asp-route-status="@selectedStatus"
+                               class="btn outline-btn">
+                                Next →
+                            </a>
+                        }
+
+                    </div>
+
+                </div>
+            }
+
+        </div>
+
+    </div>
+</section>

@@ -1,0 +1,102 @@
+
+@using BookHaven.Models
+@model IEnumerable<BookHaven.Models.SupportTicket>
+
+@{
+    ViewData["Title"] = "My Support Tickets";
+}
+
+<section class="support-inner-page">
+    <div class="container">
+
+        <div class="support-page-heading">
+
+            <div>
+                <h1>My Support Tickets</h1>
+                <p>Track your requests and support conversations.</p>
+            </div>
+
+            <a asp-controller="Support"
+               asp-action="Index"
+               class="support-gold-btn">
+                + New Support Request
+            </a>
+
+        </div>
+
+        @if (Model == null || !Model.Any())
+        {
+            <div class="support-form-card text-center">
+
+                <div class="support-empty-icon">📩</div>
+
+                <h2>No support tickets yet</h2>
+
+                <p class="support-muted">
+                    Your support requests will appear here.
+                </p>
+
+                <a asp-action="Index"
+                   class="support-gold-btn mt-3">
+                    Contact Support
+                </a>
+
+            </div>
+        }
+        else
+        {
+            <div class="support-ticket-list">
+
+                @foreach (var ticket in Model)
+                {
+                    var statusClass = ticket.Status switch
+                    {
+                        SupportStatus.Open => "support-status-open",
+                        SupportStatus.InProgress => "support-status-progress",
+                        SupportStatus.Resolved => "support-status-resolved",
+                        _ => "support-status-closed"
+                    };
+
+                    <article class="support-ticket-card">
+
+                        <div class="support-ticket-info">
+
+                            <small class="support-ticket-reference">
+                                @ticket.TicketNumber
+                            </small>
+
+                            <h4>@ticket.Subject</h4>
+
+                            <p>
+                                @ticket.Category
+                                ·
+                                @ticket.DateUpdated.ToString("dd MMM yyyy")
+                            </p>
+
+                        </div>
+
+                        <div class="support-ticket-actions">
+
+                            <span class="support-status @statusClass">
+                                @(ticket.Status == SupportStatus.InProgress
+                                    ? "In Progress"
+                                    : ticket.Status.ToString())
+                            </span>
+
+                            <a asp-controller="Support"
+                               asp-action="Details"
+                               asp-route-id="@ticket.Id"
+                               class="btn outline-btn">
+                                View Ticket →
+                            </a>
+
+                        </div>
+
+                    </article>
+                }
+
+            </div>
+        }
+
+    </div>
+</section>

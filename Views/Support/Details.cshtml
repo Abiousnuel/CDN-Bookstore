@@ -1,0 +1,154 @@
+
+@using BookHaven.Models
+@model BookHaven.Models.SupportTicket
+
+@{
+    ViewData["Title"] = "Support Ticket";
+
+    var statusClass = Model.Status switch
+    {
+        SupportStatus.Open => "support-status-open",
+        SupportStatus.InProgress => "support-status-progress",
+        SupportStatus.Resolved => "support-status-resolved",
+        _ => "support-status-closed"
+    };
+}
+
+<section class="support-inner-page">
+    <div class="container">
+
+        <a asp-controller="Support"
+           asp-action="MyTickets"
+           class="support-back-link">
+            ← Back to My Tickets
+        </a>
+
+        <div class="support-page-heading mt-4">
+
+            <div>
+                <small class="support-ticket-reference">
+                    @Model.TicketNumber
+                </small>
+
+                <h1>@Model.Subject</h1>
+
+                <p>
+                    @Model.Category ·
+                    Created @Model.DateCreated.ToString("dd MMM yyyy")
+                </p>
+            </div>
+
+            <span class="support-status @statusClass">
+                @(Model.Status == SupportStatus.InProgress
+                    ? "In Progress"
+                    : Model.Status.ToString())
+            </span>
+
+        </div>
+
+        @if (TempData["SupportSuccess"] != null)
+        {
+            <div class="alert alert-success" role="status">
+                @TempData["SupportSuccess"]
+            </div>
+        }
+
+        @if (TempData["SupportError"] != null)
+        {
+            <div class="alert alert-danger" role="alert">
+                @TempData["SupportError"]
+            </div>
+        }
+
+        <div class="support-conversation">
+
+            <h3 class="mb-4">Conversation</h3>
+
+            @foreach (var item in Model.Messages
+                .OrderBy(m => m.DateCreated)
+                .ThenBy(m => m.Id))
+            {
+                <div class="support-message-row
+                    @(item.IsStaffReply ? "staff-message" : "customer-message")">
+
+                    <div class="support-message-bubble">
+
+                        <div class="support-message-header">
+
+                            <strong>
+                                @(item.IsStaffReply
+                                    ? "CDN Support Team"
+                                    : "You")
+                            </strong>
+
+                            <small>
+                                @item.DateCreated.ToString("dd MMM yyyy, HH:mm")
+                                UTC
+                            </small>
+
+                        </div>
+
+                        <div class="support-message-text">@item.Message</div>
+
+                    </div>
+
+                </div>
+            }
+
+        </div>
+
+        @if (Model.Status != SupportStatus.Closed)
+        {
+            <div class="support-form-card mt-4">
+
+                <h2>Send a Reply</h2>
+
+                <form asp-controller="Support"
+                      asp-action="Reply"
+                      asp-route-id="@Model.Id"
+                      asp-antiforgery="true"
+                      method="post">
+
+                    <label for="message"
+                           class="form-label">
+                        Your Message
+                    </label>
+
+                    <textarea id="message"
+                              name="message"
+                              class="form-control"
+                              placeholder="Type your reply..."
+                              rows="5"
+                              maxlength="5000"
+                              required></textarea>
+
+                    <button type="submit"
+                            class="support-gold-btn mt-3">
+                        Send Reply →
+                    </button>
+
+                </form>
+
+            </div>
+        }
+        else
+        {
+            <div class="support-form-card text-center mt-4">
+
+                <h4>This ticket is closed.</h4>
+
+                <p class="support-muted">
+                    If you require further assistance,
+                    please submit a new request.
+                </p>
+
+                <a asp-action="Index"
+                   class="support-gold-btn">
+                    New Support Request
+                </a>
+
+            </div>
+        }
+
+    </div>
+</section>
