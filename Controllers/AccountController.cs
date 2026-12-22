@@ -116,7 +116,13 @@ namespace BookHaven.Controllers
 
             return RedirectToAction(nameof(VerifyOtp));
         }
-
+            [HttpGet]
+[Microsoft.AspNetCore.Authorization.AllowAnonymous]
+public IActionResult AccessDenied()
+{
+    Response.StatusCode = 403;
+    return View();
+}
         // LOGIN
         [HttpGet]
         public IActionResult Login(string? returnUrl = null)

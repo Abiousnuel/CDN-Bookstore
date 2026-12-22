@@ -1,0 +1,54 @@
+
+@{
+    ViewData["Title"] = "Access Denied";
+    Layout = "_Layout";
+}
+
+<section class="section-padding" style="background:#F5F1E7; min-height:65vh;">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-md-7 col-lg-6">
+
+                <div class="card border-0 shadow rounded-4 p-5 text-center">
+
+                    <div style="font-size:48px; margin-bottom:20px;">
+                        🔒
+                    </div>
+
+                    <h1 class="fw-bold" style="color:#102B4E;">
+                        Access Restricted
+                    </h1>
+
+                    <p class="text-muted mt-3">
+                        You do not have permission to access
+                        this content.
+                    </p>
+
+                    <p class="text-muted">
+                        To download a book, please make sure
+                        you have purchased it and are signed
+                        into the correct account.
+                    </p>
+
+                    <div class="d-grid gap-3 mt-4">
+
+                        <a asp-controller="Books"
+                           asp-action="Index"
+                           class="btn primary-btn">
+                            Explore Our Books
+                        </a>
+
+                        <a asp-controller="Downloads"
+                           asp-action="Index"
+                           class="btn outline-btn">
+                            My Downloads
+                        </a>
+
+                    </div>
+
+                </div>
+
+            </div>
+        </div>
+    </div>
+</section>
