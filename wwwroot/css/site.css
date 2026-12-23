@@ -3429,3 +3429,113 @@ body {
         font-size: 27px;
     }
 }
+/* CDN TikTok Social Link */
+
+.hero-social {
+    margin-top: 25px;
+}
+
+.cdn-tiktok-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 18px 8px 8px;
+    background: #f8f5ed;
+    border: 1px solid rgba(212, 175, 55, 0.4);
+    border-radius: 50px;
+    color: #102b4e;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: all 0.3s ease;
+}
+
+.cdn-tiktok-icon {
+    width: 42px;
+    height: 42px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #111111;
+    color: #ffffff;
+    border-radius: 50%;
+    font-size: 23px;
+    text-shadow: -1.5px 0 #25f4ee,
+                  1.5px 0 #fe2c55;
+    transition: transform 0.3s ease;
+}
+
+.cdn-tiktok-link:hover {
+    background: #fff;
+    color: #102b4e;
+    transform: translateY(-4px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+    border-color: #d4af37;
+}
+
+.cdn-tiktok-link:hover .cdn-tiktok-icon {
+    transform: scale(1.1);
+}
+
+.cdn-tiktok-link:focus-visible {
+    outline: 3px solid #d4af37;
+    outline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cdn-tiktok-link,
+    .cdn-tiktok-icon {
+        transition: none;
+        transform: none !important;
+    }
+}
+/* Footer Social Media */
+
+.footer-social {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 20px;
+}
+
+.footer-social span {
+    color: #d4af37;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.footer-tiktok {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: #111111;
+    border: 1px solid rgba(212, 175, 55, 0.5);
+    color: #ffffff;
+    font-size: 23px;
+    text-decoration: none;
+    text-shadow: -1.5px 0 #25f4ee,
+                  1.5px 0 #fe2c55;
+    transition: all 0.3s ease;
+}
+
+.footer-tiktok:hover {
+    color: #ffffff;
+    transform: translateY(-5px);
+    border-color: #d4af37;
+    box-shadow: 0 0 18px rgba(212, 175, 55, 0.3);
+}
+
+.footer-tiktok:focus-visible {
+    outline: 3px solid #d4af37;
+    outline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .footer-tiktok {
+        transition: none;
+        transform: none !important;
+    }
+}
